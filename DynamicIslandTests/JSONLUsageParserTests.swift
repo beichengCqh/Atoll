@@ -166,6 +166,22 @@ final class JSONLUsageParserTests: XCTestCase {
         XCTAssertTrue(snapshot.models.contains { $0.model == "codex" })
     }
 
+    func testRepeatedCodexTotalsAreSkippedOnlyWithinOneSession() throws {
+        let now = Date()
+        let ts = ISO8601DateFormatter().string(from: now)
+        func record(_ total: Int) -> String {
+            """
+            {"type":"event_msg","timestamp":"\(ts)","payload":{"type":"token_count","info":{"total_token_usage":{"total_tokens":\(total)},"last_token_usage":{"input_tokens":10,"output_tokens":2}}}}
+            """
+        }
+        let first = try makeTempFile(content: [record(12), record(12), record(24)].joined(separator: "\n"))
+        defer { try? FileManager.default.removeItem(at: first) }
+        let second = try makeTempFile(content: record(24))
+        defer { try? FileManager.default.removeItem(at: second) }
+        let result = JSONLUsageParser.aggregate(files: [first, second], now: now)
+        XCTAssertEqual(result.week.totalTokens, 36)
+    }
+
     func testUsagePrefilterKeepsOnlyLinesThatCanCarryTokens() {
         XCTAssertTrue(JSONLUsageParser.mayContainUsage(Data(#"{"message":{"usage":{"input_tokens":1}}}"#.utf8)))
         XCTAssertTrue(JSONLUsageParser.mayContainUsage(Data(#"{"type":"event_msg","payload":{"type":"token_count"}}"#.utf8)))

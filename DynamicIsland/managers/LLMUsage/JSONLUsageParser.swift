@@ -58,25 +58,30 @@ struct JSONLUsageParser {
     }
 
     static func parseLine(_ line: String) -> UsageRecord? {
-        var codexModel: String? = nil
-        return parseLine(line, codexModel: &codexModel)
+        var codex = CodexSession()
+        return parseLine(line, codex: &codex)
     }
 
-    /// `codexModel` carries the model named by the most recent Codex `turn_context`
+    private struct CodexSession {
+        var model = "codex"
+        var lastTotal: Int?
+    }
+
+    /// `codex.model` carries the model named by the most recent Codex `turn_context`
     /// record in the same file; `token_count` records do not repeat it, so without
     /// this state every Codex record would be tagged with an unpriceable placeholder.
-    static func parseLine(_ line: String, codexModel: inout String?) -> UsageRecord? {
+    private static func parseLine(_ line: String, codex: inout CodexSession) -> UsageRecord? {
         guard let data = line.data(using: .utf8),
               let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return nil }
 
         if obj["type"] as? String == "turn_context",
            let payload = obj["payload"] as? [String: Any],
            let model = payload["model"] as? String, !model.isEmpty {
-            codexModel = model
+            codex.model = model
             return nil
         }
 
-        if let codexRecord = parseCodexTokenCount(obj, model: codexModel ?? "codex") {
+        if let codexRecord = parseCodexTokenCount(obj, session: &codex) {
             return codexRecord
         }
 
@@ -100,7 +105,7 @@ struct JSONLUsageParser {
                            cacheReadTokens: cacheRead, cacheWriteTokens: cacheWrite, dedupKey: dedupKey)
     }
 
-    private static func parseCodexTokenCount(_ obj: [String: Any], model: String) -> UsageRecord? {
+    private static func parseCodexTokenCount(_ obj: [String: Any], session: inout CodexSession) -> UsageRecord? {
         guard obj["type"] as? String == "event_msg",
               let payload = obj["payload"] as? [String: Any],
               payload["type"] as? String == "token_count",
@@ -117,9 +122,14 @@ struct JSONLUsageParser {
         let cacheWrite = usage["cache_write_input_tokens"] as? Int ?? 0
         guard input >= 0, output >= 0, (input > 0 || output > 0) else { return nil }
 
+        // Quota-only updates can repeat the last request without advancing the session total.
+        let total = (info["total_token_usage"] as? [String: Any])?["total_tokens"] as? Int
+        if let total, total > 0, total == session.lastTotal { return nil }
+        session.lastTotal = total
+
         return UsageRecord(
             timestamp: date,
-            model: model,
+            model: session.model,
             inputTokens: input + cacheWrite,
             outputTokens: output,
             cacheReadTokens: cacheRead,
@@ -180,9 +190,9 @@ struct JSONLUsageParser {
             perModel[rec.model] = mt
         }
 
-        var codexModel: String? = nil
+        var codex = CodexSession()
         func processLine(_ line: String) {
-            guard !line.isEmpty, let rec = parseLine(line, codexModel: &codexModel) else { return }
+            guard !line.isEmpty, let rec = parseLine(line, codex: &codex) else { return }
             processRecord(rec)
         }
 
