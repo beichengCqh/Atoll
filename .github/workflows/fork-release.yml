@@ -157,15 +157,14 @@ jobs:
           sudo xcodebuild -runFirstLaunch || true
           MACOS_MAJOR=$(sw_vers -productVersion | cut -d. -f1)
           if [ "$MACOS_MAJOR" -ge 26 ]; then
-            downloaded=false
+            # Install as the build user so Xcode can remount the toolchain on Intel runners.
             for attempt in 1 2 3 4 5; do
-              if sudo xcodebuild -downloadComponent MetalToolchain; then
-                downloaded=true
+              if xcrun metal -v || (xcodebuild -downloadComponent MetalToolchain && xcrun metal -v); then
                 break
               fi
               sleep 10
             done
-            if [ "$downloaded" = false ] && ! xcrun -f metal >/dev/null 2>&1; then
+            if ! xcrun metal -v; then
               echo "::error::Metal Toolchain is unavailable."
               exit 1
             fi
