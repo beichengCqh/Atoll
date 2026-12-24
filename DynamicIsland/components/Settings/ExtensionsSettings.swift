@@ -94,7 +94,7 @@ struct ExtensionsSettingsView: View {
             .buttonStyle(.plain)
             .settingsHighlight(id: highlightID("Browse the Marketplace"))
         } header: {
-            Text("Get Extensions")
+            Text("Get extensions")
         } footer: {
             Text("Apps built with AtollExtensionKit, collected in one place. Opens in your browser.")
                 .font(.caption)
@@ -118,22 +118,19 @@ struct ExtensionsSettingsView: View {
                     .settingsHighlight(id: highlightID("Allow extension notch experiences"))
 
                 if Defaults[.enableExtensionNotchExperiences] {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Defaults.Toggle(String(localized:"Show extension tabs"), key: .enableExtensionNotchTabs)
-                            .tint(.accentColor)
-                        Defaults.Toggle(String(localized:"Allow minimalistic overrides"), key: .enableExtensionNotchMinimalisticOverrides)
-                            .tint(.accentColor)
-                        Defaults.Toggle(String(localized:"Allow interactive web content"), key: .enableExtensionNotchInteractiveWebViews)
-                            .tint(.accentColor)
-                    }
-                    .padding(.leading, 4)
+                    Defaults.Toggle(String(localized:"Show extension tabs"), key: .enableExtensionNotchTabs)
+                        .tint(.accentColor)
+                    Defaults.Toggle(String(localized:"Allow minimalistic overrides"), key: .enableExtensionNotchMinimalisticOverrides)
+                        .tint(.accentColor)
+                    Defaults.Toggle(String(localized:"Allow interactive web content"), key: .enableExtensionNotchInteractiveWebViews)
+                        .tint(.accentColor)
                 }
                 
                 Defaults.Toggle(String(localized:"Enable extension diagnostics logging"), key: .extensionDiagnosticsLoggingEnabled)
                     .settingsHighlight(id: highlightID("Enable extension diagnostics logging"))
             }
         } header: {
-            Text("Global Settings")
+            Text("Global settings")
         } footer: {
             if Defaults[.enableThirdPartyExtensions] {
                 Text("Third-party apps using AtollExtensionKit can display live activities, lock screen widgets, and dedicated notch experiences. Toggle features above or manage individual app permissions below.")
@@ -181,10 +178,10 @@ struct ExtensionsSettingsView: View {
             }
         } header: {
             HStack {
-                Text("App Permissions")
+                Text("App permissions")
                 Spacer()
                 if !authManager.entries.isEmpty {
-                    Text("\(authManager.entries.count) \(authManager.entries.count == 1 ? "app" : "apps")")
+                    Text(authManager.entries.count == 1 ? "1 app" : "\(authManager.entries.count) apps")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -307,7 +304,7 @@ private struct ExtensionEntryRow: View {
                     Text("Status:")
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(.secondary)
-                    Text(entry.status.rawValue.capitalized)
+                    Text(LocalizedStringKey(entry.status.rawValue.capitalized))
                         .font(.caption)
                         .padding(.horizontal, 8)
                         .padding(.vertical, 2)

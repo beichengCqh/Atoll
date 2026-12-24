@@ -180,7 +180,7 @@ final class LockScreenWidgetPreviewManager: ObservableObject {
         return LockScreenWeatherSnapshot(
             temperatureText: temperatureText,
             symbolName: "cloud.sun.fill",
-            description: "Partly Cloudy",
+            description: String(localized: "Partly Cloudy"),
             locationName: "Cupertino",
             charging: chargingInfo,
             bluetooth: bluetoothInfo,
@@ -192,7 +192,8 @@ final class LockScreenWidgetPreviewManager: ObservableObject {
             temperatureInfo: temperatureInfo,
             usesGaugeTint: Defaults[.lockScreenWeatherUsesGaugeTint],
             sunCycle: sunCycle,
-            showsSunrise: showsSunrise
+            showsSunrise: showsSunrise,
+            showsWeather: Defaults[.enableLockScreenWeatherWidget]
         )
     }
 
@@ -213,7 +214,7 @@ final class LockScreenWidgetPreviewManager: ObservableObject {
             defer: false
         )
 
-        window.title = "Lock Screen Preview"
+        window.title = String(localized: "Lock Screen Preview")
         window.isReleasedWhenClosed = false
         window.backgroundColor = .clear
         window.center()
@@ -221,7 +222,7 @@ final class LockScreenWidgetPreviewManager: ObservableObject {
         let scene = LockScreenPreviewScene(
             screenSize: screen.frame.size,
             weatherSnapshot: mockWeatherSnapshot(),
-            showsWeather: Defaults[.enableLockScreenWeatherWidget],
+            showsWeather: Defaults[.enableLockScreenWeatherWidget] || LockScreenWeatherManager.hasContentWithoutWeather(),
             showsTimer: Defaults[.enableLockScreenTimerWidget],
             showsMediaPanel: Defaults[.enableLockScreenMediaWidget]
         )
@@ -246,7 +247,7 @@ final class LockScreenWidgetPreviewManager: ObservableObject {
         let scene = LockScreenPreviewScene(
             screenSize: screen.frame.size,
             weatherSnapshot: mockWeatherSnapshot(),
-            showsWeather: Defaults[.enableLockScreenWeatherWidget],
+            showsWeather: Defaults[.enableLockScreenWeatherWidget] || LockScreenWeatherManager.hasContentWithoutWeather(),
             showsTimer: Defaults[.enableLockScreenTimerWidget],
             showsMediaPanel: Defaults[.enableLockScreenMediaWidget]
         )
@@ -304,7 +305,7 @@ final class LockScreenWidgetPreviewManager: ObservableObject {
         let reminderCalendar = CalendarModel(
             accountName: "Preview",
             id: "preview.reminders",
-            title: "Reminders",
+            title: String(localized: "Reminders"),
             color: .systemBlue,
             isSubscribed: false,
             isReminder: true
@@ -313,7 +314,7 @@ final class LockScreenWidgetPreviewManager: ObservableObject {
             id: "preview.reminder.pay-rent",
             start: now.addingTimeInterval(12 * 60),
             end: now.addingTimeInterval(42 * 60),
-            title: "Pay rent",
+            title: String(localized: "Pay rent"),
             location: nil,
             notes: nil,
             url: nil,
@@ -330,7 +331,7 @@ final class LockScreenWidgetPreviewManager: ObservableObject {
         let eventCalendar = CalendarModel(
             accountName: "Preview",
             id: "preview.calendar",
-            title: "Calendar",
+            title: String(localized: "Calendar"),
             color: .systemOrange,
             isSubscribed: false,
             isReminder: false
@@ -339,7 +340,7 @@ final class LockScreenWidgetPreviewManager: ObservableObject {
             id: "preview.event.standup",
             start: now.addingTimeInterval(60 * 60),
             end: now.addingTimeInterval(90 * 60),
-            title: "Design Review",
+            title: String(localized: "Design Review"),
             location: "Studio",
             notes: nil,
             url: nil,

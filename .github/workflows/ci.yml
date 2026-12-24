@@ -46,6 +46,12 @@ jobs:
       - name: Validate privacy configuration
         run: python3 -m unittest tests.test_privacy_configuration
 
+      - name: Validate independent calendar permissions
+        run: python3 -m unittest tests.test_calendar_access
+
+      - name: Validate memory footprint accounting
+        run: python3 -m unittest tests.test_memory_footprint
+
       - name: Validate timer lifecycle cleanup
         run: python3 -m unittest tests.test_timer_lifecycle
 
@@ -66,6 +72,9 @@ jobs:
       # 待办接入点断言 + 纯逻辑探针（测试内部用命令行工具链编译运行 tests/todo_probe.swift）
       - name: Validate todo configuration
         run: python3 -m unittest tests.test_todo_configuration
+
+      - name: Validate timer alert behavior
+        run: bash tests/run_timer_alert_regression.sh
 
       - name: Download Metal Toolchain
         # The downloadable Metal Toolchain is an Xcode 26+ (macOS 26) component; older Xcode ships metal.

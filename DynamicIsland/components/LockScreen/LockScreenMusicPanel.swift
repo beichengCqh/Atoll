@@ -81,6 +81,7 @@ struct LockScreenMusicPanel: View {
     @Default(.lockScreenMusicAlbumParallaxEnabled) private var lockScreenParallaxEnabled
     @Default(.lockScreenMusicPanelWidth) private var collapsedPanelWidth
     @Default(.lockScreenMusicFullscreenArtworkEnabled) private var fullscreenArtworkEnabled
+    @Default(.lockScreenMusicOpensExpanded) private var opensExpanded
     @Default(.lockScreenKeepAlbumArtVisibleDuringFullscreenArtwork) private var keepAlbumArtVisibleDuringFullscreenArtwork
     @Default(.lockScreenMusicFullscreenVideoArtwork) private var fullscreenVideoArtwork
     @Default(.lockScreenWidgetAppearance) private var widgetAppearance
@@ -330,6 +331,9 @@ struct LockScreenMusicPanel: View {
         .onAppear {
             sliderValue = musicManager.elapsedTime
             isActive = true
+            if opensExpanded {
+                isExpanded = true
+            }
             logPanelAppearance()
             updatePanelSize(animated: false)
             routeManager.refreshDevices()
@@ -504,7 +508,7 @@ struct LockScreenMusicPanel: View {
                         badgeCornerRadius: 4
                     )
 
-                    Text(musicManager.artistName.isEmpty ? "Unknown Artist" : musicManager.artistName)
+                    Text(musicManager.artistName.isEmpty ? String(localized: "Unknown Artist") : musicManager.artistName)
                         .font(.system(size: 12, weight: .medium))
                         .foregroundColor(artistLabelColor(factor: 0.6))
                         .lineLimit(1)
@@ -542,7 +546,7 @@ struct LockScreenMusicPanel: View {
                         badgeCornerRadius: 5
                     )
 
-                    Text(musicManager.artistName.isEmpty ? "Unknown Artist" : musicManager.artistName)
+                    Text(musicManager.artistName.isEmpty ? String(localized: "Unknown Artist") : musicManager.artistName)
                         .font(.system(size: 15, weight: .medium))
                         .foregroundColor(artistLabelColor(factor: 0.7))
                         .lineLimit(2)
@@ -653,7 +657,8 @@ struct LockScreenMusicPanel: View {
         guard musicManager.hasActiveSession else { return }
 
         let artwork = musicManager.albumArt
-        let videoURL = musicManager.videoArtworkURL
+        let supportsCanvas = musicManager.isAppleMusicActive || musicManager.isSpotifyActive
+        let canvasURL = (fullscreenVideoArtwork && supportsCanvas) ? musicManager.videoArtworkURL : nil
 
         withAnimation(.easeInOut(duration: 0.28)) {
             isArtworkFullscreen = true
@@ -669,14 +674,15 @@ struct LockScreenMusicPanel: View {
 
         FullScreenArtworkWindowManager.shared.show(
             artwork: artwork,
-            videoURL: fullscreenVideoArtwork ? videoURL : nil,
-            allowLiveWallpaper: fullscreenVideoArtwork
+            videoURL: canvasURL,
+            allowLiveWallpaper: fullscreenVideoArtwork && supportsCanvas
         )
     }
 
     private func registerInteraction() {
         cancelCollapseTimer()
-        guard isExpanded else { return }
+        // When expanded is the chosen default it stays until tapped (#490).
+        guard isExpanded, !opensExpanded else { return }
         guard !isPointerInsidePanel else { return }
 
         let workItem = DispatchWorkItem {
@@ -1076,7 +1082,7 @@ struct LockScreenMusicPanel: View {
                     unsung: widgetAppearance.primary(opacity: 0.35),
                     idle: widgetAppearance.primary(opacity: 0.35),
                     tint: widgetAppearance.primary(opacity: 0.6),
-                    placeholder: "No lyrics for this track"
+                    placeholder: String(localized: "No lyrics for this track")
                 )
             )
             // Fades the ends rather than cutting them, so the column reads as a
@@ -1108,6 +1114,18 @@ struct LockScreenMusicPanel: View {
             removal: .move(edge: .top).combined(with: .opacity)
         )
 
+        // The line's word timing, worked out once here rather than per frame,
+        // and only when the text on screen is that line's.
+        let timedPieces = LyricSweepPieces.timed(
+            lineAt: musicManager.currentLyricIndex,
+            in: musicManager.syncedLyrics,
+            duration: musicManager.songDuration,
+            showing: line
+        )
+        // Measured in the face the line is drawn in below, so the sweep's
+        // edge lands on the glyph being sung; cached per text and face.
+        let track = LyricSweepTrack(pieces: timedPieces, text: line, fontSize: fontSize, weight: .semibold)
+
         // Redraws each frame while playing so the highlight tracks the music
         // rather than stepping a whole line at a time.
         return TimelineView(.animation(paused: !musicManager.isPlaying)) { timeline in
@@ -1137,7 +1155,7 @@ struct LockScreenMusicPanel: View {
                         .lineLimit(2)
                         .multilineTextAlignment(.leading)
                         .lyricSweep(
-                            progress: progress,
+                            progress: LyricSweepTrack.progress(track, pieces: timedPieces, at: progress),
                             isCurrent: true,
                             sung: widgetAppearance.primary(opacity: 1),
                             unsung: widgetAppearance.primary(opacity: 0.45),
@@ -1489,7 +1507,9 @@ struct LockScreenMusicPanel: View {
     @ViewBuilder
     private var panelBackgroundLayer: some View {
         Group {
-            if usesSpotifyCanvasFallbackContentPresentation {
+            // The large-artwork layout keeps the user's liquid glass choice; the
+            // scrim is for the frosted and opaque styles (#495).
+            if usesSpotifyCanvasFallbackContentPresentation && !usesLiquidGlass {
                 canvasFallbackScrim
             } else if usesCustomLiquidGlass {
                 customLiquidPanelBackdrop

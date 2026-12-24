@@ -33,11 +33,11 @@ struct UpdateFoundView: View {
     }
 
     private var newVersion: String {
-        state.appcastItem?.displayVersionString ?? "Unknown"
+        state.appcastItem?.displayVersionString ?? String(localized: "Unknown")
     }
 
     private var currentVersion: String {
-        Bundle.main.releaseVersionNumber ?? "Unknown"
+        Bundle.main.releaseVersionNumber ?? String(localized: "Unknown")
     }
 
     var body: some View {
@@ -171,7 +171,7 @@ struct UpdateFoundView: View {
     }
 
     @ViewBuilder
-    private func versionBadge(label: String, version: String, highlighted: Bool = false) -> some View {
+    private func versionBadge(label: LocalizedStringKey, version: String, highlighted: Bool = false) -> some View {
         VStack(spacing: 2) {
             Text(label)
                 .font(.caption2)

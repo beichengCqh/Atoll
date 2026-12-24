@@ -239,8 +239,8 @@ struct InlineHUD: View {
                     switch (type) {
                         case .volume:
                             if icon.isEmpty {
-                                // Show headphone icon if Bluetooth audio is connected, otherwise speaker
-                                let baseIcon = bluetoothManager.isBluetoothAudioConnected ? "headphones" : SpeakerSymbol(value)
+                                // Headphones only when audio is routed to a Bluetooth device, not merely when one is connected
+                                let baseIcon = SystemVolumeController.shared.isDefaultOutputBluetooth ? "headphones" : SpeakerSymbol(value)
                                 Image(systemName: baseIcon)
                                     .contentTransition(.interpolate)
                                     .symbolVariant(value > 0 ? .none : .slash)
@@ -320,6 +320,7 @@ struct InlineHUD: View {
                         .fontWeight(.medium)
                         .lineLimit(1)
                         .allowsTightening(true)
+                        .minimumScaleFactor(0.75)
                         .contentTransition(.numericText())
                         .foregroundStyle(.white)
                 }
@@ -546,14 +547,8 @@ struct InlineHUD: View {
     }
     
     func BrightnessSymbol(_ value: CGFloat) -> String {
-        switch(value) {
-            case 0...0.6:
-                return "sun.min"
-            case 0.6...1:
-                return "sun.max"
-            default:
-                return "sun.min"
-        }
+        // Upscaled brightness reports more than 1 and is brighter still.
+        value > 0.6 ? "sun.max" : "sun.min"
     }
 
     func BacklightSymbol(_ value: CGFloat) -> String {

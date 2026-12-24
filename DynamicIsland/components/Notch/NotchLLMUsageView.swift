@@ -27,6 +27,7 @@ enum AntigravityPool: String, CaseIterable {
 struct NotchLLMUsageView: View {
     @ObservedObject private var manager = LLMUsageManager.shared
     @State private var antigravityPool: AntigravityPool = .gemini
+    @Default(.enableUsageRemainingDisplay) private var enableUsageRemainingDisplay
 
     private func isEnabled(_ provider: ProviderID) -> Bool { Defaults[provider.enabledKey] }
 
@@ -81,8 +82,14 @@ struct NotchLLMUsageView: View {
             case .failure(let reason):
                 Text(reason).font(.caption).foregroundStyle(.secondary).lineLimit(2)
             case .success(let snap):
-                if provider == .newAPI {
+                if provider == .copilot {
+                    copilotSuccess(snap)
+                } else if provider == .newAPI {
                     newAPISuccess(snap)
+                } else if provider == .openrouter {
+                    openRouterSuccess(snap)
+                } else if provider == .deepseek {
+                    deepSeekSuccess(snap)
                 } else {
                     success(snap, provider: provider)
                 }
@@ -95,6 +102,26 @@ struct NotchLLMUsageView: View {
         // that either clips content or leaves blank space.
         .frame(maxHeight: .infinity, alignment: .topLeading)
         .background(.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 12))
+    }
+
+    private func copilotSuccess(_ snap: UsageSnapshot) -> some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 6) {
+                ForEach(snap.copilotQuotas) { quota in
+                    if quota.unlimited {
+                        Text("\(quota.title): Unlimited").font(.caption)
+                    } else if let percent = quota.usedPercent {
+                        quotaGauge(LocalizedStringKey(quota.title), UsageLimit(used: percent, limit: 100, resetsAt: quota.resetsAt))
+                        if let remaining = quota.remaining, let entitlement = quota.entitlement {
+                            Text("\(remaining.formatted()) / \(entitlement.formatted()) remaining")
+                                .font(.caption2).foregroundStyle(.secondary)
+                        }
+                    } else {
+                        Text("\(quota.title): quota unavailable").font(.caption2).foregroundStyle(.secondary)
+                    }
+                }
+            }
+        }
     }
 
     @ViewBuilder
@@ -158,6 +185,88 @@ struct NotchLLMUsageView: View {
         }
     }
 
+    private func openRouterSuccess(_ snap: UsageSnapshot) -> some View {
+        // Token and request counts only come from the opt-in management-key analytics;
+        // a regular API key reports spend and the key's own credit limit.
+        let hasAnalytics = !snap.models.isEmpty || snap.week.requestCount > 0 || snap.week.totalTokens > 0
+        return VStack(alignment: .leading, spacing: 6) {
+            if let limit = snap.sessionLimit {
+                quotaGauge(hasAnalytics ? "Credits" : "Key limit", limit)
+            }
+            openRouterWindow(Text("Today"), snap.today, showsAnalytics: hasAnalytics)
+            openRouterWindow(Text("Week"), snap.week, showsAnalytics: hasAnalytics)
+            let models = Array(snap.models.prefix(3))
+            if !models.isEmpty {
+                Divider().opacity(0.25)
+                ForEach(models) { model in
+                    openRouterWindow(Text(verbatim: model.model), model.totals, showsAnalytics: true)
+                }
+            }
+        }
+    }
+
+    private func openRouterWindow(_ label: Text, _ totals: UsageTotals, showsAnalytics: Bool) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
+            label
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+                .frame(width: 56, alignment: .leading)
+                .lineLimit(1)
+                .truncationMode(.tail)
+            if showsAnalytics {
+                Text(tokens(totals.totalTokens))
+                    .font(.system(size: 11, weight: .semibold, design: .rounded))
+                    .monospacedDigit()
+            }
+            Spacer(minLength: 4)
+            if showsAnalytics {
+                Text("\(quota(totals.requestCount)) req")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                    .monospacedDigit()
+            }
+            Text(money(totals.costUSD))
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+                .monospacedDigit()
+        }
+    }
+
+    @ViewBuilder
+    private func deepSeekSuccess(_ snap: UsageSnapshot) -> some View {
+        let balance = snap.deepSeekBalance
+        VStack(alignment: .leading, spacing: 6) {
+            ForEach(balance?.balances ?? []) { info in
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Balance")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                    Text(info.total, format: .currency(code: info.currency))
+                        .font(.system(size: 15, weight: .bold, design: .rounded))
+                        .monospacedDigit()
+                    HStack(spacing: 4) {
+                        Text("Topped up \(info.toppedUp, format: .currency(code: info.currency))")
+                        Text(verbatim: "·")
+                        Text("Granted \(info.granted, format: .currency(code: info.currency))")
+                    }
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                    .monospacedDigit()
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                }
+            }
+            if balance?.balances.isEmpty ?? true {
+                Text("No balance reported").font(.caption2).foregroundStyle(.secondary)
+            }
+            if balance?.isAvailable == false {
+                Label("Balance too low for API calls", systemImage: "exclamationmark.triangle.fill")
+                    .font(.caption2)
+                    .foregroundStyle(.orange)
+            }
+        }
+    }
+
     private func newAPISuccess(_ snap: UsageSnapshot) -> some View {
         ScrollView(.vertical, showsIndicators: false) {
             VStack(alignment: .leading, spacing: 8) {
@@ -214,7 +323,7 @@ struct NotchLLMUsageView: View {
         .frame(height: 135)
     }
 
-    private func quotaRow(_ label: String, _ value: Int?, prominent: Bool = false) -> some View {
+    private func quotaRow(_ label: LocalizedStringKey, _ value: Int?, prominent: Bool = false) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
             Text(label)
                 .font(.caption2)
@@ -227,7 +336,7 @@ struct NotchLLMUsageView: View {
         }
     }
 
-    private func metric(_ label: String, _ value: Int?) -> some View {
+    private func metric(_ label: LocalizedStringKey, _ value: Int?) -> some View {
         VStack(alignment: .leading, spacing: 1) {
             Text(label)
                 .font(.caption2)
@@ -239,7 +348,7 @@ struct NotchLLMUsageView: View {
     }
 
     @ViewBuilder
-    private func quotaGauge(_ label: String, _ limit: UsageLimit) -> some View {
+    private func quotaGauge(_ label: LocalizedStringKey, _ limit: UsageLimit) -> some View {
         let usedPct = Int(limit.used.rounded())
         let leftPct = max(0, 100 - usedPct)
         VStack(alignment: .leading, spacing: 3) {
@@ -253,16 +362,26 @@ struct NotchLLMUsageView: View {
             GeometryReader { geo in
                 ZStack(alignment: .leading) {
                     Capsule().fill(.white.opacity(0.15))
-                    Capsule().fill(gaugeTint(limit.fraction)).frame(width: max(4, geo.size.width * limit.fraction))
+                    Capsule().fill(gaugeTint(limit.fraction)).frame(width: fillWidth(fillFraction(limit), in: geo.size.width))
                 }
             }
             .frame(height: 6)
             HStack {
-                Text("\(usedPct)% used").font(.caption2).monospacedDigit()
+                Text(enableUsageRemainingDisplay ? "\(leftPct)% left" : "\(usedPct)% used").font(.caption2).monospacedDigit()
                 Spacer()
-                Text("\(leftPct)% left").font(.caption2).foregroundStyle(.secondary).monospacedDigit()
+                Text(enableUsageRemainingDisplay ? "\(usedPct)% used" : "\(leftPct)% left").font(.caption2).foregroundStyle(.secondary).monospacedDigit()
             }
         }
+    }
+
+    /// Share of the gauge to fill: used quota, or remaining quota when that display is on.
+    private func fillFraction(_ limit: UsageLimit) -> Double {
+        enableUsageRemainingDisplay ? 1 - limit.fraction : limit.fraction
+    }
+
+    /// An empty gauge stays empty; any other value gets a visible minimum width.
+    private func fillWidth(_ fraction: Double, in width: CGFloat) -> CGFloat {
+        fraction <= 0 ? 0 : max(4, width * fraction)
     }
 
     private func gaugeTint(_ fraction: Double) -> Color {
@@ -279,12 +398,12 @@ struct NotchLLMUsageView: View {
         let hours = seconds / 3600
         let minutes = (seconds % 3600) / 60
         if days > 0 {
-            return "resets in \(days)d \(hours % 24)h \(minutes)m"
+            return String(localized: "resets in \(days)d \(hours % 24)h \(minutes)m")
         }
-        return hours > 0 ? "resets in \(hours)h \(minutes)m" : "resets in \(minutes)m"
+        return hours > 0 ? String(localized: "resets in \(hours)h \(minutes)m") : String(localized: "resets in \(minutes)m")
     }
 
-    private func window(_ label: String, _ totals: UsageTotals, prominent: Bool = false, compact: Bool = false) -> some View {
+    private func window(_ label: LocalizedStringKey, _ totals: UsageTotals, prominent: Bool = false, compact: Bool = false) -> some View {
         let displayValue: String
         if totals.isPercentage {
             displayValue = "\(totals.totalTokens)%"
@@ -322,14 +441,14 @@ struct NotchLLMUsageView: View {
     /// and an explicit "est. n/a" instead of a misleading "$0.00+" when nothing is.
     private func costLabel(_ totals: UsageTotals) -> String {
         guard totals.hasUnpricedModel else { return money(totals.costUSD) }
-        return totals.costUSD > 0 ? money(totals.costUSD) + "+" : "est. n/a"
+        return totals.costUSD > 0 ? money(totals.costUSD) + "+" : String(localized: "est. n/a")
     }
 
     private func costHelp(_ totals: UsageTotals) -> String {
         if totals.hasUnpricedModel {
-            return "Estimated API-equivalent cost from local token counts (not your subscription bill). Some models used do not have usable pricing, so this is partial or unavailable."
+            return String(localized: "Estimated API-equivalent cost from local token counts (not your subscription bill). Some models used do not have usable pricing, so this is partial or unavailable.")
         }
-        return "Estimated API-equivalent cost from local token counts (cache reads and writes priced at the provider's cache rates), not your subscription bill."
+        return String(localized: "Estimated API-equivalent cost from local token counts (cache reads and writes priced at the provider's cache rates), not your subscription bill.")
     }
 
     private func tokens(_ n: Int) -> String {

@@ -56,11 +56,10 @@ class TodoConfigurationTests(unittest.TestCase):
         self.assertIn("case todo", self.generic_source, "NotchViews 缺 case todo")
         self.assertIn("case .todo:", self.content_source, "ContentView 的内容 switch 缺 .todo 分支")
         self.assertIn("NotchTodoView()", self.content_source, "ContentView 没有渲染 NotchTodoView")
-        self.assertIn(
-            "coordinator.currentView == .todo",
-            self.content_source,
-            "ContentView 没给待办页设置高度，列表会被压成默认高度",
-        )
+        sizing = (SOURCE_ROOT / "sizing/NotchTabSize.swift").read_text()
+        self.assertRegex(sizing, r"case \.inbox, \.todo:\s+size.height = 320")
+        window = (SOURCE_ROOT / "components/Notch/DynamicIslandWindow.swift").read_text()
+        self.assertRegex(window, r"case [^:]*\.todo[^:]*:\s+return true")
 
     def test_tab_is_shown_and_counted(self):
         tabs = slice_between(self.tab_source, "private var tabs: [TabModel]", "var body: some View")

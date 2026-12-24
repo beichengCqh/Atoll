@@ -41,7 +41,7 @@ class ToolFeatureConfigurationTests(unittest.TestCase):
         self.assertIn("ToolSettings()", self.settings_source)
         self.assertIn("Defaults.Toggle(key: .enableToolFeature)", self.settings_source)
         self.assertIn(
-            ".colorPicker,\n            .tools,\n            .shelf,",
+            ".colorPicker,\n            .tools,\n            .screenAssistant,",
             self.settings_source,
         )
         self.assertIn("SettingsSearchEntry(tab: .tools", self.settings_source)
