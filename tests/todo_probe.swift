@@ -73,6 +73,16 @@ struct TodoProbe {
         check("计划表保留编号、待定日期和任务", plan == [PlanRow(id: "01", status: "待办", due: "待定", group: "A", title: "Check")])
         check("计划表拒绝重复编号", (try? PlanRow.parse(header + row + row)) == nil)
         check("计划表拒绝残缺行", (try? PlanRow.parse(header + "| 01 |")) == nil)
+        let nested = """
+        | 02 | 已完成 | 待定 | A / One | First |
+        | 03 | 待办 | 待定 | B / One | Second |
+        | 04 | 待办 | 待定 | A/One | Third |
+        """
+        let tree = PlanGroup(rows: (try? PlanRow.parse(header + row + nested)) ?? [])
+        check("按首次出现顺序分组", tree.children.map(\.id) == ["A", "B"])
+        check("分组合并并保留直属任务", tree.children.first?.tasks.map(\.id) == ["01"])
+        check("同名子组按父级隔离", tree.children.first?.children.first?.tasks.map(\.id) == ["02", "04"])
+        check("父级汇总完成数", tree.children.first?.total == 3 && tree.children.first?.completed == 1)
         checkTitleNormalization()
         checkDueOptions()
         checkOrdering()

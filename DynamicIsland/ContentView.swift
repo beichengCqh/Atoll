@@ -2924,7 +2924,9 @@ struct ContentView: View {
     }
 
     private func handleCloseScrollGesture(translation: CGFloat, phase: NSEvent.Phase) {
-        guard vm.notchState == .open, !vm.isHoveringCalendar, !vm.isScrollGestureActive else { return }
+        // Both Todo lists own vertical scrolling, including momentum after the pointer leaves.
+        guard vm.notchState == .open, coordinator.currentView != .todo,
+              !vm.isHoveringCalendar, !vm.isScrollGestureActive else { return }
 
         withAnimation(.smooth) {
             gestureProgress = (translation / Defaults[.gestureSensitivity]) * -20

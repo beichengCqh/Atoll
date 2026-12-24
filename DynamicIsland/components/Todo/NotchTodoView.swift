@@ -316,46 +316,79 @@ private struct TodoRow: View {
 }
 
 private struct LocalPlanView: View {
-    @State private var rows: [PlanRow] = []
+    @State private var tree = PlanGroup()
     @State private var failed = false
 
     var body: some View {
         VStack(spacing: 5) {
             HStack {
-                Text(failed ? "读取失败，显示上次结果" : "已完成 \(rows.filter { $0.status == "已完成" }.count) / \(rows.count)")
+                Text(failed ? "读取失败，显示上次结果" : "已完成 \(tree.completed) / \(tree.total)")
                 Spacer()
                 Button("打开计划文件") { NSWorkspace.shared.open(PlanRow.file) }
                     .buttonStyle(.plain)
             }
             .font(.caption).foregroundStyle(.secondary)
             ScrollView {
-                LazyVStack(alignment: .leading, spacing: 8) {
-                    ForEach(rows) { row in
-                        HStack(alignment: .firstTextBaseline, spacing: 8) {
-                            Text(row.due).monospacedDigit().foregroundStyle(.secondary)
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(row.title).strikethrough(row.status == "已完成")
-                                Text(row.group).font(.caption).foregroundStyle(.secondary)
-                            }
-                            Spacer(minLength: 0)
-                            Text(row.status).foregroundStyle(row.status == "已完成" ? Color.green : Color.primary)
-                        }
-                        .font(.system(size: 12))
+                VStack(alignment: .leading, spacing: 5) {
+                    ForEach(tree.children) { group in
+                        PlanBranch(group: group)
                     }
                 }
+                .font(.system(size: 12))
+                .padding(.trailing, 12)
             }
         }
         .task {
             while !Task.isCancelled {
                 do {
                     let updated = try PlanRow.parse(String(contentsOf: PlanRow.file, encoding: .utf8))
-                    if updated != rows { rows = updated }
+                    let next = PlanGroup(rows: updated)
+                    if next != tree { tree = next }
                     failed = false
                 } catch {
                     failed = true
                 }
                 try? await Task.sleep(for: .seconds(3))
             }
+        }
+    }
+}
+
+private struct PlanBranch: View {
+    let group: PlanGroup
+    @State private var expanded = true
+
+    var body: some View {
+        DisclosureGroup(isExpanded: $expanded) {
+            VStack(alignment: .leading, spacing: 5) {
+                ForEach(group.tasks) { row in
+                    HStack(alignment: .firstTextBaseline, spacing: 10) {
+                        Text(row.title).strikethrough(row.status == "已完成")
+                            .fixedSize(horizontal: false, vertical: true)
+                        Spacer(minLength: 0)
+                        Text(row.due).monospacedDigit().foregroundStyle(.secondary).fixedSize()
+                        Text(row.status).foregroundStyle(row.status == "已完成" ? Color.green : Color.primary)
+                            .fixedSize()
+                    }
+                    .padding(.vertical, 2)
+                }
+                ForEach(group.children) { child in
+                    PlanBranch(group: child)
+                }
+            }
+            .padding(.leading, 14)
+            .overlay(alignment: .leading) {
+                Rectangle().fill(.white.opacity(0.16)).frame(width: 1)
+            }
+            .padding(.leading, 4)
+        } label: {
+            HStack(spacing: 8) {
+                Text(group.id).fontWeight(.semibold)
+                Text("\(group.completed)/\(group.total)").font(.caption).foregroundStyle(.secondary)
+                Spacer(minLength: 0)
+            }
+            .contentShape(Rectangle())
+            .onTapGesture { expanded.toggle() }
         }
     }
 }

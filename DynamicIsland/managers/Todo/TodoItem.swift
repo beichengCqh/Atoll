@@ -190,3 +190,33 @@ struct PlanRow: Identifiable, Equatable {
         }
     }
 }
+
+/// Preserve the first appearance of each group and the file order of its tasks.
+struct PlanGroup: Identifiable, Equatable {
+    let id: String
+    private(set) var children: [PlanGroup] = []
+    private(set) var tasks: [PlanRow] = []
+    private(set) var total = 0
+    private(set) var completed = 0
+
+    init(id: String = "", rows: [PlanRow] = []) {
+        self.id = id
+        for row in rows {
+            let path = row.group.split(separator: "/").map { $0.trimmingCharacters(in: .whitespaces) }
+                .filter { !$0.isEmpty }
+            insert(row, path: path.isEmpty ? [row.group] : path[...])
+        }
+    }
+
+    private mutating func insert(_ row: PlanRow, path: ArraySlice<String>) {
+        total += 1
+        if row.status == "已完成" { completed += 1 }
+        guard let name = path.first else {
+            tasks.append(row)
+            return
+        }
+        let index = children.firstIndex { $0.id == name } ?? children.count
+        if index == children.count { children.append(PlanGroup(id: name)) }
+        children[index].insert(row, path: path.dropFirst())
+    }
+}

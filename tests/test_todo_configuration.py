@@ -52,6 +52,10 @@ class TodoConfigurationTests(unittest.TestCase):
         self.app_source = (SOURCE_ROOT / "DynamicIslandApp.swift").read_text()
         self.gitignore_source = (ROOT / ".gitignore").read_text()
 
+    def test_todo_scroll_does_not_drive_notch_close_animation(self):
+        gesture = slice_between(self.content_source, "private func handleCloseScrollGesture(", "withAnimation(")
+        self.assertIn("coordinator.currentView != .todo", gesture)
+
     def test_notch_view_is_registered(self):
         self.assertIn("case todo", self.generic_source, "NotchViews 缺 case todo")
         self.assertIn("case .todo:", self.content_source, "ContentView 的内容 switch 缺 .todo 分支")
