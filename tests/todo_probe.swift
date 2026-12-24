@@ -67,6 +67,12 @@ struct TodoProbe {
     }
 
     static func main() {
+        let header = "# Plan\n| ID | State | Due | Group | Task |\n| --- | --- | --- | --- | --- |\n"
+        let row = "| 01 | 待办 | 待定 | A | Check |\n"
+        let plan = try? PlanRow.parse(header + row)
+        check("计划表保留编号、待定日期和任务", plan == [PlanRow(id: "01", status: "待办", due: "待定", group: "A", title: "Check")])
+        check("计划表拒绝重复编号", (try? PlanRow.parse(header + row + row)) == nil)
+        check("计划表拒绝残缺行", (try? PlanRow.parse(header + "| 01 |")) == nil)
         checkTitleNormalization()
         checkDueOptions()
         checkOrdering()

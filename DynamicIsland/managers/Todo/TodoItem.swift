@@ -163,3 +163,30 @@ enum TodoLogic {
         return formatter.string(from: date)
     }
 }
+
+/// Local Markdown table shared with the user's editor. Atoll never rewrites it.
+struct PlanRow: Identifiable, Equatable {
+    static let file = FileManager.default.homeDirectoryForCurrentUser
+        .appendingPathComponent(".local/share/atoll/plan.md")
+
+    let id: String
+    let status: String
+    let due: String
+    let group: String
+    let title: String
+
+    static func parse(_ text: String) throws -> [PlanRow] {
+        var ids = Set<String>()
+        let lines = text.split(whereSeparator: \.isNewline).filter { !$0.hasPrefix("#") }
+        guard lines.count >= 2, lines[1].contains("---") else { throw CocoaError(.fileReadCorruptFile) }
+        return try lines.dropFirst(2).map { line in
+            let cells = line.split(separator: "|", omittingEmptySubsequences: false)
+                .map { $0.trimmingCharacters(in: .whitespaces) }
+            guard cells.count == 7, cells.first == "", cells.last == "",
+                  !cells[1...5].contains(""), ids.insert(cells[1]).inserted else {
+                throw CocoaError(.fileReadCorruptFile)
+            }
+            return PlanRow(id: cells[1], status: cells[2], due: cells[3], group: cells[4], title: cells[5])
+        }
+    }
+}

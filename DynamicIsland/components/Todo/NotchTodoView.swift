@@ -30,7 +30,34 @@ struct NotchTodoView: View {
 
     @FocusState private var isInputFocused: Bool
 
+    @State private var hasPlan = FileManager.default.fileExists(atPath: PlanRow.file.path)
+    @State private var showReminders = false
+
     var body: some View {
+        VStack(spacing: 6) {
+            if hasPlan {
+                Picker("View", selection: $showReminders) {
+                    Text("计划表").tag(false)
+                    Text("提醒事项").tag(true)
+                }
+                .labelsHidden().pickerStyle(.segmented).controlSize(.small)
+            }
+            if hasPlan && !showReminders {
+                LocalPlanView()
+            } else {
+                reminders
+            }
+        }
+        .environment(\.colorScheme, .dark)
+        .onAppear {
+            if manager.consumeInputFocusRequest() { focusInput() }
+        }
+        .onChange(of: manager.inputFocusRequest) { _, _ in
+            if manager.consumeInputFocusRequest() { focusInput() }
+        }
+    }
+
+    private var reminders: some View {
         VStack(alignment: .leading, spacing: 6) {
             header
             inputRow
@@ -42,17 +69,9 @@ struct NotchTodoView: View {
             }
         }
         .padding(.horizontal, 8)
-        // 刘海内固定深色，跟随系统浅色主题会让文字与卡片背景一起变白看不见
-        .environment(\.colorScheme, .dark)
         .task { await manager.activate(listID: listID) }
-        .onAppear {
-            if manager.consumeInputFocusRequest() { focusInput() }
-        }
         .onChange(of: listID) { _, newValue in
             Task { await manager.updateListID(newValue) }
-        }
-        .onChange(of: manager.inputFocusRequest) { _, _ in
-            if manager.consumeInputFocusRequest() { focusInput() }
         }
     }
 
@@ -229,6 +248,7 @@ struct NotchTodoView: View {
     /// 每次聚焦后把字段编辑器的光标移到末尾，打字就是续写。App 最低支持 macOS 14.6，
     /// SwiftUI 的 TextSelection 要 macOS 15，所以直接操作字段编辑器。
     private func focusInput() {
+        showReminders = true
         let focusAndPlaceCursorAtEnd = {
             isInputFocused = true
             // 焦点落定、字段编辑器接管之后才能改选区，所以再等一轮 runloop
@@ -292,5 +312,50 @@ private struct TodoRow: View {
         .accessibilityElement(children: .combine)
         .accessibilityAction(named: Text("Mark as done"), onComplete)
         .accessibilityAction(named: Text("Delete"), onDelete)
+    }
+}
+
+private struct LocalPlanView: View {
+    @State private var rows: [PlanRow] = []
+    @State private var failed = false
+
+    var body: some View {
+        VStack(spacing: 5) {
+            HStack {
+                Text(failed ? "读取失败，显示上次结果" : "已完成 \(rows.filter { $0.status == "已完成" }.count) / \(rows.count)")
+                Spacer()
+                Button("打开计划文件") { NSWorkspace.shared.open(PlanRow.file) }
+                    .buttonStyle(.plain)
+            }
+            .font(.caption).foregroundStyle(.secondary)
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 8) {
+                    ForEach(rows) { row in
+                        HStack(alignment: .firstTextBaseline, spacing: 8) {
+                            Text(row.due).monospacedDigit().foregroundStyle(.secondary)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(row.title).strikethrough(row.status == "已完成")
+                                Text(row.group).font(.caption).foregroundStyle(.secondary)
+                            }
+                            Spacer(minLength: 0)
+                            Text(row.status).foregroundStyle(row.status == "已完成" ? Color.green : Color.primary)
+                        }
+                        .font(.system(size: 12))
+                    }
+                }
+            }
+        }
+        .task {
+            while !Task.isCancelled {
+                do {
+                    let updated = try PlanRow.parse(String(contentsOf: PlanRow.file, encoding: .utf8))
+                    if updated != rows { rows = updated }
+                    failed = false
+                } catch {
+                    failed = true
+                }
+                try? await Task.sleep(for: .seconds(3))
+            }
+        }
     }
 }
